@@ -14,18 +14,18 @@ async def main():
         page.on("pageerror", lambda e: logs.append("PAGEERR "+str(e)[:260]))
         if MODE == "nowasm":
             await page.add_init_script("try{ Object.defineProperty(window,'WebAssembly',{get:function(){return undefined;},set:function(){}}); }catch(e){}")
-        if MODE == "canvas":
-            await page.add_init_script("""(function(){ document.addEventListener('DOMContentLoaded', function(){ setTimeout(function(){ try{ window.RufflePlayer.config.preferredRenderer='canvas'; }catch(e){} }, 0); }); })();""")
+        if MODE in ("canvas","webgl"):
+            await page.add_init_script("""(function(){ document.addEventListener('DOMContentLoaded', function(){ setTimeout(function(){ try{ window.RufflePlayer.config.preferredRenderer='%s'; }catch(e){} }, 0); }); })();""" % MODE)
         await page.goto("http://127.0.0.1:8777/index.html?g=game.swf", wait_until="load")
         await asyncio.sleep(1)
-        if MODE == "canvas":
-            await page.evaluate("() => { window.RufflePlayer.config.preferredRenderer='canvas'; }")
+        if MODE in ("canvas","webgl"):
+            await page.evaluate("(m) => { window.RufflePlayer.config.preferredRenderer=m; }", MODE)
         await page.fill("#acc","测试")
         await page.click("#loginBtn")
-        await asyncio.sleep(12)
+        await asyncio.sleep(25)
         await page.screenshot(path="captures/v3/compat_%s.png" % MODE)
-        info = await page.evaluate("""() => { var p=document.querySelector('ruffle-player'); var out={panicked: p? p.panicked : null, hasPlayer: !!p}; try{ out.shadow = p && p.shadowRoot ? p.shadowRoot.textContent.slice(0,300) : null; }catch(e){ out.e=String(e);} out.err=window.__gwd2Err||null; return JSON.stringify(out); }""")
+        info = await page.evaluate("""() => { var p=document.querySelector('ruffle-player'); var out={panicked: p? p.panicked : null, hasPlayer: !!p}; try{ if(p && p.shadowRoot){ var els=[...p.shadowRoot.querySelectorAll('*')].filter(function(e){return e.children.length===0 && e.textContent && e.textContent.trim().length>0 && e.tagName!=='STYLE';}); out.texts=els.slice(-8).map(function(e){return e.tagName+':'+e.textContent.trim().slice(0,80);}); } }catch(e){ out.e=String(e);} return JSON.stringify(out); }""")
         print("MODE", MODE, "INFO", info)
-        print("ERRLOGS:", [l for l in logs if "panic" in l.lower() or "error" in l.lower() or "err" in l.lower()][-8:])
+        print("RLOGS:", [l for l in logs if any(k in l for k in ["Creating ","renderer","panic","Serious error","Ruffle instance created","movie","loaded"])][-15:])
         await b.close()
 asyncio.run(main())

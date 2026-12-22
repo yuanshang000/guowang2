@@ -36,6 +36,140 @@
   var fontsLoaded = false;
   fontsReady.then(function () { fontsLoaded = true; }, function () { fontsLoaded = true; });
 
+  // ---------- 0.2 启动诊断（兼容旧 WebView / 显卡驱动异常） ----------
+  // 有些手机的系统 WebView 版本旧或 GPU 驱动对 WebGL2/wgpu 兼容不好，Ruffle 启动/首次渲染时
+  // 会直接 panic，显示“出了些问题 :(”。这里记录错误/环境信息，并在失败时自动换渲染器重试
+  // （wgpu-webgl → webgl → canvas），全部失败则显示可复制的诊断面板，方便反馈。
+  var BOOT_ERRORS = [];
+  function recordError(msg) {
+    try {
+      msg = String(msg == null ? "" : msg);
+      if (msg.length > 600) msg = msg.slice(0, 600);
+      BOOT_ERRORS.push(msg);
+      if (BOOT_ERRORS.length > 80) BOOT_ERRORS.shift();
+    } catch (e) {}
+  }
+  try {
+    var _origConsoleError = console.error;
+    console.error = function () {
+      try {
+        var parts = [];
+        for (var i = 0; i < arguments.length; i++) parts.push(String(arguments[i]));
+        recordError(parts.join(" "));
+      } catch (e) {}
+      return _origConsoleError.apply(console, arguments);
+    };
+  } catch (e) {}
+  try {
+    window.addEventListener("error", function (e) {
+      try {
+        recordError("window.error: " + (e && e.message ? e.message : e) +
+          (e && e.filename ? " @" + e.filename + ":" + e.lineno : ""));
+      } catch (x) {}
+    });
+    window.addEventListener("unhandledrejection", function (e) {
+      try {
+        var r = e && e.reason;
+        recordError("unhandledrejection: " + (r && (r.stack || r.message) || r));
+      } catch (x) {}
+    });
+  } catch (e) {}
+
+  function detectEnv() {
+    var env = { ua: navigator.userAgent || "", wasm: false, webgl2: false, webgl1: false,
+      chrome: "", android: "" };
+    try { env.wasm = (typeof WebAssembly === "object" && typeof WebAssembly.instantiate === "function"); } catch (e) {}
+    try { var m = env.ua.match(/Chrome\/(\d+)/); if (m) env.chrome = m[1]; } catch (e) {}
+    try { var m2 = env.ua.match(/Android\s+([\d.]+)/); if (m2) env.android = m2[1]; } catch (e) {}
+    try { env.webgl2 = !!document.createElement("canvas").getContext("webgl2"); } catch (e) {}
+    try {
+      var c1 = document.createElement("canvas");
+      env.webgl1 = !!(c1.getContext("webgl") || c1.getContext("experimental-webgl"));
+    } catch (e) {}
+    return env;
+  }
+
+  // 从 Ruffle 的 panic 界面（在 ruffle-player 的 shadowRoot 里 #panic）读取错误详情
+  function getRufflePanicText(p) {
+    try {
+      if (!p || !p.shadowRoot) return null;
+      var panicEl = p.shadowRoot.getElementById("panic");
+      if (!panicEl) return null;
+      var d = p.shadowRoot.getElementById("panic-details-content");
+      var body = p.shadowRoot.getElementById("panic-body");
+      var t = (d && d.textContent) || (body && body.textContent) || panicEl.textContent || "panic";
+      return String(t).replace(/\s+/g, " ").trim().slice(0, 1500);
+    } catch (e) { return null; }
+  }
+
+  function showFatalPanel(message, details) {
+    try {
+      var old = document.getElementById("fatal-panel");
+      if (old) old.parentNode.removeChild(old);
+      var div = document.createElement("div");
+      div.id = "fatal-panel";
+      div.style.cssText = "position:fixed;inset:0;z-index:300;background:rgba(10,12,20,0.96);color:#fff;" +
+        "font-family:'Microsoft YaHei',sans-serif;padding:18px 22px;overflow:auto;box-sizing:border-box;" +
+        "display:flex;flex-direction:column;gap:10px;";
+      var h = document.createElement("div");
+      h.style.cssText = "font-size:19px;font-weight:bold;color:#ffcf5c;";
+      h.textContent = "游戏启动失败";
+      var p = document.createElement("div");
+      p.style.cssText = "font-size:14px;line-height:1.6;white-space:pre-wrap;";
+      p.textContent = message || "";
+      var pre = document.createElement("pre");
+      pre.style.cssText = "flex:1;min-height:80px;overflow:auto;margin:0;padding:10px;border-radius:8px;" +
+        "background:#0d1220;color:#9fd3ff;font-size:11px;line-height:1.45;white-space:pre-wrap;word-break:break-all;";
+      pre.textContent = details || "";
+      var row = document.createElement("div");
+      row.style.cssText = "display:flex;gap:10px;flex-wrap:wrap;";
+      function mkBtn(label, fn) {
+        var b = document.createElement("button");
+        b.textContent = label;
+        b.style.cssText = "font-size:14px;padding:9px 16px;border-radius:8px;border:1px solid #88a;" +
+          "background:#2a3550;color:#fff;cursor:pointer;";
+        b.addEventListener("click", fn);
+        row.appendChild(b);
+        return b;
+      }
+      mkBtn("复制错误信息", function () {
+        var text = message + "\n\n" + (details || "");
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(function () {}, function () {});
+          }
+        } catch (e) {}
+        try {
+          var ta = document.createElement("textarea");
+          ta.value = text; ta.style.cssText = "position:fixed;left:-9999px;top:0;";
+          document.body.appendChild(ta); ta.select();
+          try { document.execCommand("copy"); } catch (e) {}
+          document.body.removeChild(ta);
+        } catch (e) {}
+        alert("已复制错误信息，可粘贴发送给开发者");
+      });
+      mkBtn("重试（默认）", function () {
+        try { sessionStorage.removeItem("gwd2_renderer"); } catch (e) {}
+        location.reload();
+      });
+      mkBtn("兼容重试：WebGL", function () {
+        try { sessionStorage.setItem("gwd2_renderer", "webgl"); } catch (e) {}
+        location.reload();
+      });
+      mkBtn("兼容重试：Canvas", function () {
+        try { sessionStorage.setItem("gwd2_renderer", "canvas"); } catch (e) {}
+        location.reload();
+      });
+      mkBtn("返回登录", function () {
+        try { sessionStorage.removeItem("gwd2_autostart"); } catch (e) {}
+        try { sessionStorage.removeItem("gwd2_renderer"); } catch (e) {}
+        location.reload();
+      });
+      div.appendChild(h); div.appendChild(p); div.appendChild(row); div.appendChild(pre);
+      document.body.appendChild(div);
+    } catch (e) {}
+  }
+
   // ---------- 1. 拦截 fetch / XHR ----------
   // - 把 game.swf 里相对的 image.swf/voice.swf/menu.swf 等重写到 assets/
   // - 拦截所有外网请求（4399 统计/广告/存档等），直接失败，避免卡顿
@@ -567,25 +701,28 @@
       return;
     }
     if (!window.RufflePlayer || !window.RufflePlayer.newest) {
-      document.getElementById("accErr").textContent = "Ruffle 加载失败，请重启应用";
+      var errEl = document.getElementById("accErr");
+      if (errEl) errEl.textContent = "Ruffle 加载失败，请重启应用";
       return;
     }
-    var ruffle = window.RufflePlayer.newest();
-    player = ruffle.createPlayer();
+    var env = detectEnv();
+    if (!env.wasm) {
+      showFatalPanel(
+        "当前手机的系统 WebView 版本过低，不支持 WebAssembly，无法运行 Flash 模拟器（Ruffle）。\n" +
+        "请到应用商店更新“Android System WebView”和“Chrome”，或更换较新的手机后重试。",
+        buildDiagDetails(env));
+      return;
+    }
     var host = document.getElementById("game");
-    host.appendChild(player);
-    player.style.width = "100%";
-    player.style.height = "100%";
-
     window.addEventListener("resize", layout);
     window.addEventListener("orientationchange", function () { setTimeout(layout, 200); });
     function layout() {
+      if (!player) return;
       var w = window.innerWidth, h = window.innerHeight;
       var scale = Math.min(w / 940, h / 600);
       player.style.width = Math.floor(940 * scale) + "px";
       player.style.height = Math.floor(600 * scale) + "px";
     }
-    layout();
 
     var q = new URLSearchParams(location.search);
     var swf = q.get("g") || window.GAME_SWF || "game.swf";
@@ -594,13 +731,105 @@
       parameters.uid = String(cloud.uid);
       parameters.cloud = "1";
     }
-    var loadOpts = { url: swf, base: "assets/", parameters: parameters };
-    player.load(loadOpts).then(function () {
-      console.log("[boot] swf loaded, user=" + account);
-      window.__player = player;
-    }).catch(function (e) {
-      console.error("[boot] load failed", e);
-    });
+
+    // 渲染器尝试顺序：默认（wgpu-webgl 优先）→ webgl（Ruffle 自己的 WebGL1 渲染器，
+    // 对老旧 GPU/驱动更稳）→ canvas（纯软件，最后兜底）。
+    // 有的手机 wgpu-webgl 初始化成功但首次渲染时 wasm panic，Ruffle 自己不会自动降级，
+    // 这里检测到 panic 后自动换下一个渲染器重试。
+    var rendererList = env.webgl2 ? [null, "webgl", "canvas"] : ["webgl", null, "canvas"];
+    var forced = "";
+    try { forced = sessionStorage.getItem("gwd2_renderer") || ""; } catch (e) {}
+    if (forced === "webgl" || forced === "canvas") {
+      rendererList = [forced, "webgl", "canvas"];
+    }
+    var attempted = [];
+    var attemptIdx = 0;
+    var panicTimer = null;
+
+    function buildDiagDetails(envv) {
+      var lines = [];
+      lines.push("WebView/UA: " + (envv.ua || "?"));
+      lines.push("Android: " + (envv.android || "?") + "  Chrome/WebView: " + (envv.chrome || "?"));
+      lines.push("WebAssembly: " + envv.wasm + "  WebGL2: " + envv.webgl2 + "  WebGL1: " + envv.webgl1);
+      lines.push("已尝试渲染器: " + (attempted && attempted.length ? attempted.join(" -> ") : "(none)"));
+      lines.push("URL: " + location.href);
+      lines.push("---- 错误日志 ----");
+      var filtered = [];
+      for (var k = 0; k < BOOT_ERRORS.length; k++) {
+        var line = String(BOOT_ERRORS[k]);
+        if (/googlesyndication|5054399|s3366|pagead/i.test(line)) continue;
+        filtered.push(line);
+      }
+      for (var i = Math.max(0, filtered.length - 30); i < filtered.length; i++) {
+        lines.push(String(filtered[i]));
+      }
+      return lines.join("\n");
+    }
+
+    function cleanupPlayer() {
+      if (panicTimer) { clearInterval(panicTimer); panicTimer = null; }
+      try { window.__player = null; } catch (e) {}
+      try { unlocked = false; } catch (e) {}
+      try {
+        if (player && typeof player.destroy === "function") { try { player.destroy(); } catch (e) {} }
+      } catch (e) {}
+      try { if (player && player.parentNode) player.parentNode.removeChild(player); } catch (e) {}
+      player = null;
+    }
+
+    function tryStart() {
+      if (attemptIdx >= rendererList.length) {
+        showFatalPanel(
+          "游戏启动失败：该手机的系统 WebView 或显卡驱动与 Ruffle 不兼容（Ruffle 在显示 Flash 内容时崩溃）。\n" +
+          "建议：1) 到应用商店更新“Android System WebView”和“Chrome”（或系统更新）；" +
+          "2) 点下面按钮用兼容渲染模式重试；3) 把下面的错误信息发给开发者。",
+          buildDiagDetails(env));
+        return;
+      }
+      var pref = rendererList[attemptIdx++];
+      attempted.push(pref || "auto");
+      cleanupPlayer();
+      try {
+        var ruffle = window.RufflePlayer.newest();
+        player = ruffle.createPlayer();
+        host.appendChild(player);
+        player.style.width = "100%";
+        player.style.height = "100%";
+        layout();
+        var loadOpts = { url: swf, base: "assets/", parameters: parameters };
+        if (pref) loadOpts.preferredRenderer = pref;
+        var failed = false;
+        var thisPlayer = player;
+        function fail(reason) {
+          if (failed) return;
+          failed = true;
+          if (panicTimer) { clearInterval(panicTimer); panicTimer = null; }
+          recordError("[boot] 渲染器 " + (pref || "auto") + " 失败: " + reason);
+          setTimeout(function () {
+            if (player === thisPlayer) tryStart();
+          }, 150);
+        }
+        thisPlayer.load(loadOpts).then(function () {
+          if (failed) return;
+          console.log("[boot] swf loaded (renderer=" + (pref || "auto") + "), user=" + account);
+          window.__player = thisPlayer;
+        }).catch(function (e) {
+          fail("load rejected: " + (e && (e.message || e)) + (e && e.cause ? " | cause: " + e.cause : ""));
+        });
+        // Ruffle 的 wasm panic 不会走 load() 的 reject，而是在 shadowRoot 里生成 #panic 界面
+        panicTimer = setInterval(function () {
+          if (failed || player !== thisPlayer) {
+            clearInterval(panicTimer); panicTimer = null; return;
+          }
+          var txt = getRufflePanicText(thisPlayer);
+          if (txt !== null) fail("Ruffle panic: " + txt);
+        }, 400);
+      } catch (e) {
+        recordError("[boot] 创建 Ruffle 异常: " + e);
+        setTimeout(tryStart, 100);
+      }
+    }
+    tryStart();
 
     var unlocked = false;
     function unlock() {

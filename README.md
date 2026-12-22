@@ -13,8 +13,8 @@
 | 项目 | 值 |
 |---|---|
 | 文件 | `国王的勇士2-手机版.apk`（= `re/gwd2/apk/build/gwd2-signed.apk`） |
-| 大小 | 107,808,916 字节（约 102.8 MB） |
-| SHA-256 | `53d756492cf8d0af49a31e903bb773c2f09fcb7c3cc2322adabd350cd5d490f7` |
+| 大小 | 107,821,204 字节（约 102.8 MB） |
+| SHA-256 | `3b395a80e538808c43292ee805ec71ad9ce352a35c6c3dcf2b87deacca243882` |
 | 版本 | 内置版本：**百分百橙装2.0 修改版**（游戏本体来自 `百分百橙装2.0.swf` 内嵌 SWF） |
 | 平台 | Android 7.0+（建议 Android 10+，需系统 WebView 支持 WebGL / WebAssembly） |
 | 签名 | 自签名（keystore 未入库，自行构建时用任意 key 重签即可） |
@@ -67,6 +67,7 @@
 - **物品属性查看**：点背包/仓库/人物属性里的装备或材料，在原操作菜单旁同时显示属性面板（名称、类型、持有数量、售价、使用/装备等级、职业、位置、属性加成、效果、介绍）
 - 存档槽触屏点击高亮（原 PC 为鼠标悬停）
 - 虚拟按键不发烫/不卡死：处理游戏每 1800 帧对外网 logo 图片的重试、修复「设置→保存游戏」的无限保存循环
+- **启动兼容性**：自动检测 WebView/WebAssembly/WebGL 支持；Ruffle 初次渲染崩溃（不同手机 GPU/驱动下 `wgpu-webgl` 可能 panic）时自动按 `auto → webgl → canvas` 更换渲染器重试；全部失败显示中文诊断面板（含 WebView 版本、渲染器尝试记录、错误日志，可一键复制），并支持「兼容重试：WebGL / Canvas」
 
 ---
 
@@ -163,6 +164,7 @@ cp build/gwd2-signed.apk "../../国王的勇士2-手机版.apk"
 | 点存档槽不亮 | PC 靠 `onRollOver` 悬停，触屏只有 `onPress` 且抬手 `onRollOut` 复位 | `menu.swf`：`onPress` 点亮 + `onRollOut` 在确认框打开时保活 |
 | 物品属性看不到 | 属性浮窗只在 `onRollOver` 生成，触屏 `onPress` 会直接隐藏并开菜单 | `Bag_mc`/`Depot_mc`/`Perty_mc` 新增 `showinfo/hideinfo`，点物品同时显示属性面板与菜单 |
 | 按多/按频繁后按键亮但游戏不动 | Ruffle 键盘处理要求 `has_focus`，点 DOM 按钮（⚙ 菜单/完成/重置等）或失焦后事件被丢弃 | `boot.js`：发键前 `ensureGameFocus()` 回焦 + `refocusGameForce()` + `replayKeyUps()` 清卡键 |
+| 别的手机显示 Ruffle “出了些问题 :(” | 别的手机系统 WebView/GPU 驱动对 wgpu-webgl(WebGL2) 兼容差，首次渲染时 wasm panic；Ruffle 自身不降级 | `boot.js`：轮询 shadowRoot 的 `#panic`，自动按 auto→webgl→canvas 换渲染器重试；全部失败显示可复制诊断面板 |
 | 退出登录/切账号无效 | 只清 localStorage，原生 prefs 与 4399 cookie 还在 | `MainActivity.logout4399AndReload()` 清原生 + `removeAllCookies` + 重载 |
 | 按键布局不持久 | 仅 localStorage | 原生 `SharedPreferences("gwd2_layout")`，读写双写 |
 

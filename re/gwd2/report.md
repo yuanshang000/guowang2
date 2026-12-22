@@ -2,7 +2,7 @@
 
 ## 结论
 
-`国王的勇士2-手机版.apk`（107,808,916 字节，已签名，sha256 `53d75649…`）安装到 vivo V2230A
+`国王的勇士2-手机版.apk`（107,821,204 字节，已签名，sha256 `3b395a80…`）安装到 vivo V2230A
 (Android 13, WebView 148) 后，**完整还原电脑版流程**：公告页 → 标题动画 → 开始游戏 →
 3 存档槽（含新建/删除/读取）→ 开场动漫（可点击跳过）→ 职业选择（战士/游侠）→ 新手村剧情 → 游戏。
 
@@ -118,13 +118,42 @@
 - 尝试直接用 Ruffle 加载外壳 `百分百橙装2.0.swf`（`test_main.html`）：Ruffle 能载入 SWF v9 940×600@30fps，但画面全黑——外壳 `L4399Main` 是 AS3 4399 登录/控制壳，依赖 4399 网页接口与外部 ctrl swf，所以游戏仍用提取版 `game.swf` 运行（保留全部补丁与云存档）。
 - 真机装新 APK：`sha256 53d75649…`，`lastUpdateTime 2026-12-22 19:20:41`；直接进入游戏时（用户在玩云存档 亚丁城 Lv61 游侠）可见属性浮窗等既有功能正常。
 
+
+**本轮补充 4：启动兼容性——别的手机打开是 Ruffle“出了些问题 :(”**
+- 现象：同一 APK 在测试机 vivo 正常，分享到另一台手机出现 Ruffle 自己的崩溃页
+  “出了些问题 :( / Ruffle 在试图显示此 Flash 内容时遇到了一个重大问题。这不应该发生…… [反馈问题][查看错误详情]”
+  （虚拟按键已画出，说明登录/启动脚本已运行，是 Ruffle 在 WebView 里加载/渲染 SWF 时崩溃）。
+- 原因：Ruffle 跑在**系统 Android System WebView**（WASM + WebGL）里。截图文案对应 Ruffle 的
+  “未知错误”panic（不是 SWF 取不到/CORS/WASM 下载失败）。在 Ruffle 0.9 nightly 里，渲染器创建失败会自动按
+  `wgpu-webgl → webgpu → webgl → canvas` 降级，但**如果 wgpu-webgl 创建成功、首次渲染/着色器阶段发生
+  wasm panic（常见于不同手机 GPU/驱动，如较老 Mali/Adreno、WebGL2 驱动 bug）或其它运行期 panic，
+  Ruffle 不会自己换渲染器**，而是直接显示该崩溃页；另一台手机 WebView 版本旧/内存小也会触发。
+- 修复（`boot.js`，新 APK `3b395a80…`）：
+  - 记录 `console.error`、`window.error`、`unhandledrejection` 到 `BOOT_ERRORS`（过滤统计/广告噪音）。
+  - `detectEnv()` 检测 WebAssembly / WebGL2 / WebGL1 / Android / Chrome(WebView) 版本；无 WebAssembly 时
+    不启动 Ruffle，直接显示中文说明（请更新 Android System WebView / Chrome）。
+  - `startGame()` 渲染器重试链：`auto`(wgpu-webgl 优先) → `webgl`(Ruffle 自带 WebGL1 渲染器，老 GPU 更稳) →
+    `canvas`(纯软件兜底)；通过每次 `loadOpts.preferredRenderer` 指定；400ms 轮询 `ruffle-player.shadowRoot`
+    里的 `#panic` 节点 + `load().catch()` 捕获失败，销毁旧 player 后自动换下一个渲染器重试。
+  - 全部失败时显示自有诊断面板（不是 Ruffle 的英文/模糊崩溃页）：设备 UA/Android/WebView 版本、
+    WebGL1/2、已尝试渲染器、错误日志；按钮：复制错误信息 / 重试（默认）/ 兼容重试 WebGL /
+    兼容重试 Canvas / 返回登录（通过 `sessionStorage.gwd2_renderer` 强制指定渲染器重载）。
+- 验证：
+  - Playwright：正常路径仍用 `auto`(wgpu-webgl) 加载成功；禁用 WebAssembly 时显示中文说明面板；
+    拦截 `game.swf` 返回坏数据强制触发 Ruffle panic → 自动尝试 `auto -> webgl -> canvas` 3 次后显示
+    诊断面板（含 UA/WebView/渲染器列表/错误日志）。
+  - 真机 vivo（APK `3b395a80…`，20:15 安装）：默认 auto 正常进入公告页；`sessionStorage.gwd2_renderer='webgl'`
+    强制 WebGL1 渲染器也正常进入公告页（无 panic/fatal），说明降级渲染器在真机可用。
+  - 分享给别人的排查建议：让对方装新 APK（`3b395a80…`）；若仍失败，点“复制错误信息”把诊断面板内容发来
+    （含 WebView 版本与真实错误）；同时可先在对方手机应用商店更新 “Android System WebView”和“Chrome”。
+
 ## 产物
 
 | 文件 | SHA-256 | 说明 |
 |---|---|---|
-| `国王的勇士2-手机版.apk` / `apk/build/gwd2-signed.apk` | `53d756492cf8d0af49a31e903bb773c2f09fcb7c3cc2322adabd350cd5d490f7` | 最终签名 APK，107,808,916 字节（PC 完整流程 + 字库 + 可拖动按键 + 4399 登录/云存档 + 本机账号 + 输入修复 + canvas 字体渲染修复 + 真退出登录/切换账号 + 按键布局原生持久化 + 设备字体 FontFace 预加载（SimHei/SimSun） + mx TextArea 默认字体 SimHei 修复 + 存档槽点击高亮修复 + 背包/装备/仓库点击显示物品属性 + 虚拟按键焦点恢复 + **内置 百分百橙装2.0.swf 原文件**） |
+| `国王的勇士2-手机版.apk` / `apk/build/gwd2-signed.apk` | `3b395a80e538808c43292ee805ec71ad9ce352a35c6c3dcf2b87deacca243882` | 最终签名 APK，107,821,204 字节（PC 完整流程 + 字库 + 可拖动按键 + 4399 登录/云存档 + 本机账号 + 输入修复 + canvas 字体渲染修复 + 真退出登录/切换账号 + 按键布局原生持久化 + 设备字体 FontFace 预加载（SimHei/SimSun） + mx TextArea 默认字体 SimHei 修复 + 存档槽点击高亮修复 + 背包/装备/仓库点击显示物品属性 + 虚拟按键焦点恢复 + 内置 百分百橙装2.0.swf 原文件 + **启动兼容性（渲染器自动降级 + 诊断面板）**） |
 | `build/www/game.swf` | `6e6ed14006e6924b1bd39252fb9f896620648c9a319e068910af66a20963276f` | Net=true + Bridge 本地/云存档分支 + 保存回调防重入修复 + `mx.skins.halo.Defaults.fontFamily="SimHei"` + **Bag_mc/Depot_mc/Perty_mc setinfo/showinfo/hideinfo（点击显示物品属性）** |
-| `build/www/boot.js` | `cd9b6fd9f5d4ca821e2290eb6ea987a3397b691e98ce1388afb9a0a1cb1d82f4` | 云存档 JS 桥、登录界面、外网图片占位（修卡死）、虚拟按键、输入修复、真退出登录、原生布局持久化、启动前 FontFace 预加载（7 个字体名）、**发键前恢复 Ruffle 焦点 + 失焦回来补发 keyup 清卡键** |
+| `build/www/boot.js` | `54c9bc3518ddfebdb646dbf45aba8369a9295c5a09ad4d96e2c199dca5c5e74d` | 云存档 JS 桥、登录界面、外网图片占位（修卡死）、虚拟按键、输入修复、真退出登录、原生布局持久化、启动前 FontFace 预加载（7 个字体名）、发键前恢复 Ruffle 焦点 + 失焦回来补发 keyup 清卡键、**启动诊断 + 渲染器自动降级（auto→webgl→canvas）** |
 | `build/www/index.html` | `f7a4aebf5da1ad28a2a2e8b2d3200409658151b48ead7a548cbb50acdb74871d` | Ruffle 配置（`deviceFontRenderer:"canvas"`、`defaultFonts` 按文档 6 键映射 SimHei/SimSun）、登录界面（本机账号 + 4399 云存档登录区 + 底部“内置版本：百分百橙装2.0 修改版”说明） |
 | `assets/www/百分百橙装2.0.swf` | `cfef609755f4258e72ae2732d63206a75bbfd2c50475e90ee45995a4e27e549f` | 用户提供的 4399 外壳原文件，原样内置进 APK（7,511,099 字节；游戏运行时仍用从其内嵌提取并打好补丁的 `game.swf`） |
 | `build/www/assets/menu.swf` | `c1f99293f268626943e0423436d40d51e2f6dc36ef4ffb77a0129a576295be07` | 去掉 4399 域名检查 + 修复删档 + 标题/开场动漫可点击跳过 + **存档槽 onPress 高亮 & 触屏 rollOut 保活** |
