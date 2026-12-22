@@ -1,0 +1,1 @@
+bgbtn.useHandCursor = false;

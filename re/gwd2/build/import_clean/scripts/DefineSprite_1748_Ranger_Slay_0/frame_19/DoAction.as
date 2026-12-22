@@ -1,0 +1,1 @@
+_global.Config.root.rootmc.hitFunc({target:this,same:false,width:240,height:25,both:false,movex:_xscale / Math.abs(_xscale) * 10,fly:true,high:6,spx:_xscale / Math.abs(_xscale) * 5,hit:false,audio:"HitMp3_" + random(3),effect:"Hit_mc_5"});

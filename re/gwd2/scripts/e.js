@@ -1,0 +1,1 @@
+(function(){ return {href: location.href, title: document.title, has4399: !!window.Android4399, bodytext: document.body ? document.body.innerText.slice(0,150) : 'nobody', loginEl: !!document.getElementById('login'), len: document.body ? document.body.innerHTML.length : -1}; })()

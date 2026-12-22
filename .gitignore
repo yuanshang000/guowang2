@@ -1,0 +1,46 @@
+# ===== 大文件 / 构建产物（不入库；APK 请用 GitHub Releases 上传） =====
+/国王的勇士2-手机版.apk
+/*.docx
+/re/gwd2/dist/
+/re/gwd2/apk/build/
+/re/gwd2/apk/keystore/
+/re/gwd2/apk/e.js
+/re/gwd2/apk/app/src/main/assets/
+
+# build/ 下只保留 Web 层源码（index.html / boot.js）和打过补丁的 game.swf 反编译脚本
+/re/gwd2/build/*
+!/re/gwd2/build/www/
+!/re/gwd2/build/import_clean/
+/re/gwd2/build/www/*
+!/re/gwd2/build/www/index.html
+!/re/gwd2/build/www/boot.js
+/re/gwd2/build/import_clean/*
+!/re/gwd2/build/import_clean/scripts/
+
+# unpacked 只保留 menu_patch（menu.swf 的补丁源码）
+/re/gwd2/unpacked/*
+!/re/gwd2/unpacked/menu_patch/
+
+# 抓包 / 日志 / 云存档备份等个人数据（本地保留；仅提交 captures/v3 关键验证截图）
+/re/gwd2/captures/*
+!/re/gwd2/captures/v3/
+/re/gwd2/captures/v3/main_test.png
+
+# 含个人 4399 登录 Cookie（Pauth）的探测脚本：切勿上传！
+/re/gwd2/scripts/probe_cloud.py
+# 个人云存档数据 / 测试产物
+/re/gwd2/scripts/javatest/*.b64
+/re/gwd2/scripts/javatest/out*.txt
+/re/gwd2/scripts/javatest/*.class
+/re/gwd2/scripts/captures/
+__pycache__/
+*.pyc
+
+# 通用
+*.log
+*.tmp
+.DS_Store
+Thumbs.db
+
+# 旧版 APK 产物
+/re/*.apk

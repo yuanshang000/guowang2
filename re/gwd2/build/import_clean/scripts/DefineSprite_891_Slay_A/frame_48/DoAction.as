@@ -1,0 +1,2 @@
+this.remove = true;
+stop();

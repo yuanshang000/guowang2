@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>国王的勇士2</title>
+<style>
+  html,body{margin:0;padding:0;width:100%;height:100%;background:#000;overflow:hidden;
+    -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none;
+    -webkit-tap-highlight-color:transparent;}
+  #stage{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;}
+  #game{width:100%;height:100%;display:flex;align-items:center;justify-content:center;}
+  #hint{position:absolute;left:0;right:0;bottom:4px;text-align:center;color:#888;font:12px sans-serif;pointer-events:none;z-index:5}
+
+  /* 虚拟按键 */
+  #vk-root{position:absolute;inset:0;pointer-events:none;z-index:10;}
+  .vk{position:absolute;display:flex;align-items:center;justify-content:center;
+      color:#fff;background:rgba(40,40,60,0.30);border:2px solid rgba(255,255,255,0.40);
+      border-radius:50%;font:bold 20px sans-serif;pointer-events:auto;
+      user-select:none;-webkit-user-select:none;touch-action:none;text-shadow:0 1px 2px #000;
+      box-shadow:0 2px 6px rgba(0,0,0,0.4);}
+  .vk.on{background:rgba(90,160,255,0.80);transform:scale(0.92);}
+  .vk.edit{border-color:#ffd76a;border-style:dashed;}
+  .vk.big{width:70px;height:70px;font-size:25px;}
+  .vk.mid{width:56px;height:56px;font-size:19px;}
+  .vk.small{width:44px;height:44px;font-size:16px;border-radius:12px;}
+  .vk-dpad{position:absolute;left:6px;bottom:6px;width:132px;height:132px;pointer-events:none;}
+  .vk-dpad .vk{width:44px;height:44px;font-size:16px;opacity:0.78;}
+  .d-up{left:44px;top:0;}
+  .d-down{left:44px;bottom:0;}
+  .d-left{left:0;top:44px;}
+  .d-right{right:0;top:44px;}
+  .vk-right{position:absolute;right:6px;bottom:6px;width:150px;height:132px;pointer-events:none;}
+  .vk-right .vk{opacity:0.78;}
+  .vk-right .atk{right:0;bottom:8px;width:64px;height:64px;font-size:23px;}
+  .vk-right .jump{right:66px;bottom:0;width:58px;height:58px;font-size:21px;}
+  .vk-right .horse{right:0;bottom:78px;width:50px;height:50px;font-size:18px;}
+
+  /* 技能键 H U I O L：右侧竖排 */
+  .vk-skills{position:absolute;right:150px;bottom:8px;display:flex;flex-direction:column-reverse;gap:5px;pointer-events:none;}
+  .vk-skills .vk{position:relative;width:40px;height:40px;font-size:15px;border-radius:10px;opacity:0.72;
+                 background:rgba(60,40,90,0.42);border-color:rgba(200,170,255,0.55);}
+  /* 道具键 1-5：左侧竖排 */
+  .vk-tools{position:absolute;left:150px;bottom:8px;display:flex;flex-direction:column-reverse;gap:5px;pointer-events:none;}
+  .vk-tools .vk{position:relative;width:40px;height:40px;font-size:15px;border-radius:10px;opacity:0.72;
+                background:rgba(40,70,60,0.42);border-color:rgba(160,230,200,0.55);}
+  /* 按键编辑模式 */
+  .vk.cust{position:fixed;transform:translate(-50%,-50%);}
+  .vk.cust.on{transform:translate(-50%,-50%) scale(0.92);}
+  #vk-root.layediting .vk{position:fixed !important;left:auto;top:auto;transform:translate(-50%,-50%);opacity:1;}
+  #vk-root.layediting .vk.on{transform:translate(-50%,-50%) scale(0.92);}
+  #vk-root.layediting *{pointer-events:none;}
+  #vk-root.layediting .vk{pointer-events:auto;cursor:move;}
+  #editbar{position:absolute;left:0;right:0;top:0;display:none;justify-content:center;gap:16px;
+    padding:8px;z-index:60;background:rgba(0,0,0,0.55);}
+  #editbar.on{display:flex;}
+  #editbar button{font-size:15px;padding:6px 16px;border-radius:8px;border:1px solid #88a;
+    background:#2a3550;color:#fff;}
+
+  #rot-hint{position:absolute;inset:0;display:none;align-items:center;justify-content:center;
+    color:#fff;font:20px sans-serif;background:#000;z-index:50;text-align:center;}
+
+  /* 账号登录（进入游戏前） */
+  #login{position:absolute;inset:0;z-index:100;display:flex;flex-direction:column;
+    align-items:center;justify-content:center;background:rgba(8,10,20,0.97);color:#fff;
+    font-family:"Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif;}
+  #login.hide{display:none;}
+  #login h1{margin:0 0 8px;font-size:30px;letter-spacing:4px;color:#ffd76a;text-shadow:0 2px 8px #000;}
+  #login p{margin:0 0 22px;font-size:14px;color:#9fb0c8;}
+  #login .row{display:flex;gap:10px;align-items:center;}
+  #login input{width:260px;height:44px;border-radius:10px;border:2px solid rgba(120,150,200,0.5);
+    background:#141a2a;color:#fff;font-size:18px;padding:0 12px;outline:none;}
+  #login input:focus{border-color:#ffd76a;}
+  #login button{height:44px;padding:0 22px;border-radius:10px;border:0;font-size:17px;font-weight:bold;
+    background:linear-gradient(180deg,#ffcf5c,#e8a21e);color:#2a1a00;cursor:pointer;}
+  #login button:active{transform:scale(0.97);}
+  #login .small{margin-top:18px;font-size:12px;color:#66758c;}
+  #login .err{color:#ff7a7a;font-size:13px;height:18px;margin-top:8px;}
+  #login .cloud{margin-top:16px;padding-top:14px;border-top:1px solid rgba(120,150,200,0.25);
+    display:flex;flex-direction:column;align-items:center;gap:8px;}
+  #login .cloud button{height:38px;padding:0 18px;border-radius:10px;border:0;font-size:15px;font-weight:bold;
+    background:linear-gradient(180deg,#6ec3ff,#2f8fe0);color:#04121f;cursor:pointer;}
+  #login .cloud button:active{transform:scale(0.97);}
+  #cloudLogged{display:none;flex-direction:column;align-items:center;gap:8px;font-size:14px;color:#cfe0ff;}
+  #cloudLogged .row2{display:flex;gap:10px;}
+  #cloudSwitchBtn{background:#2a3550 !important;color:#fff !important;}
+  #cloudLoginBtn{display:none;}
+
+  /* 齿轮设置 */
+  #gear{position:absolute;left:8px;top:8px;width:34px;height:34px;border-radius:50%;
+    background:rgba(40,40,60,0.5);border:1px solid rgba(255,255,255,0.35);color:#fff;
+    display:none;align-items:center;justify-content:center;font-size:18px;z-index:40;
+    pointer-events:auto;cursor:pointer;opacity:0.6;}
+  #gear:active{opacity:1;}
+  #menu{position:absolute;left:8px;top:48px;z-index:41;display:none;flex-direction:column;gap:8px;
+    background:rgba(15,20,35,0.92);border:1px solid rgba(120,150,200,0.4);border-radius:10px;padding:10px;}
+  #menu.on{display:flex;}
+  #menu button{font-size:14px;padding:8px 14px;border-radius:8px;border:1px solid #5a6a85;
+    background:#202a40;color:#fff;text-align:left;min-width:150px;}
+  #menu button:active{background:#31405f;}
+</style>
+</head>
+<body>
+<div id="stage"><div id="game"></div></div>
+<div id="hint">点击屏幕开始 · 方向键移动 · 攻/跳按钮操作</div>
+<div id="rot-hint">请横屏游玩</div>
+<div id="gear" title="设置">⚙</div>
+<div id="menu">
+  <button id="m-layout">调整按键位置</button>
+  <button id="m-reset">重置按键位置</button>
+  <button id="m-account">切换账号 / 登录</button>
+</div>
+<div id="editbar">
+  <button id="e-done">完成</button>
+  <button id="e-reset">重置默认</button>
+  <span style="color:#ffd76a;font-size:13px;align-self:center;">拖动按键到合适位置，松手保存</span>
+</div>
+
+<div id="login">
+  <h1>国王的勇士2</h1>
+  <p>请输入账号名开始游戏（存档按账号分开保存）</p>
+  <div class="row">
+    <input id="acc" maxlength="16" placeholder="账号名（如：4399账号/昵称）" autocomplete="off">
+    <button id="loginBtn">进入游戏</button>
+  </div>
+  <div class="err" id="accErr"></div>
+  <div class="cloud">
+    <button id="cloudLoginBtn">使用 4399 账号登录（云存档）</button>
+    <div id="cloudLogged">
+      <div>已登录 4399 账号：<b id="cloudName"></b></div>
+      <div class="row2">
+        <button id="cloudEnterBtn">进入 4399 云存档</button>
+        <button id="cloudSwitchBtn">换个账号</button>
+      </div>
+    </div>
+  </div>
+  <div class="small">内置版本：百分百橙装2.0 修改版 · 离线单机版 · 存档保存在本机 · 流程与电脑版一致：公告 → 标题动画 → 选存档 → 开场动漫 → 选职业 → 游戏</div>
+</div>
+
+<script src="ruffle.js"></script>
+<script>
+window.RufflePlayer = window.RufflePlayer || {};
+window.RufflePlayer.config = {
+  autoplay: "on",
+  unmuteOverlay: "hidden",
+  letterbox: "on",
+  scale: "showAll",
+  forceScale: true,
+  contextMenu: "off",
+  allowScriptAccess: true,
+  logLevel: "error",
+  splashScreen: false,
+  preloader: false,
+  warnOnUnsupportedContent: false,
+  openUrlMode: "deny",
+  allowNetworking: "all",
+  upgradeToHttps: false,
+  publicPath: "./",
+  preferredRenderer: "wgpu-webgl",
+  // 关键：设备字体（SimSun / Times New Roman 等未嵌入字体）改用 canvas 渲染。
+  // embedded 渲染器在 WebView 里找不到这些字形，导致人物名字 / NPC 名 / 任务列表等空白。
+  deviceFontRenderer: "canvas",
+  fontSources: ["fonts/simhei.ttf"],
+  // Ruffle 只认这 6 个键（sans/serif/typewriter/japanese*）：
+  // mx 组件的 TextArea 等文本默认 fontFamily="_sans"（走 Ruffle 内置 Noto Sans，只有拉丁字形），
+  // 不映射的话任务说明/传送说明里的中文全部空白，只剩数字和英文。这里把它们映射到打包的 SimHei/SimSun。
+  defaultFonts: {
+    "sans": ["SimHei"],
+    "serif": ["SimSun", "SimHei"],
+    "typewriter": ["SimHei"],
+    "japaneseGothic": ["SimHei"],
+    "japaneseGothicMono": ["SimHei"],
+    "japaneseMincho": ["SimSun", "SimHei"]
+  },
+  openInNewTab: false,
+  showSwfDownload: false
+};
+</script>
+<script src="boot.js"></script>
+</body>
+</html>

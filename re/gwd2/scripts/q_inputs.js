@@ -1,0 +1,1 @@
+(function(){ var inputs=document.querySelectorAll('input'); var out=[]; for(var i=0;i<inputs.length;i++) out.push([i,inputs[i].type,inputs[i].name||'',inputs[i].id||'',inputs[i].placeholder||'']); return out; })()
