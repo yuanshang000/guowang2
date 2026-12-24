@@ -1,0 +1,32 @@
+# 统一换行：CI 里的 shell / YAML / Python 必须是 LF，否则 ubuntu runner 上报
+# "$'\r': command not found" / "unexpected EOF while looking for matching"。
+*.sh       text eol=lf
+*.bash     text eol=lf
+*.yml      text eol=lf
+*.yaml     text eol=lf
+*.py       text eol=lf
+*.html     text eol=lf
+*.css      text eol=lf
+*.js       text eol=lf
+*.md       text eol=lf
+.gitignore text eol=lf
+
+# 反编译出来的 AS2 源码保持原样（历史提交里是 CRLF），禁止换行转换
+*.as       -text
+
+# 二进制素材：不做转换 / diff
+*.png      binary
+*.jpg      binary
+*.jpeg     binary
+*.gif      binary
+*.ico      binary
+*.ttf      binary
+*.ttc      binary
+*.wasm     binary
+*.swf      binary
+*.zip      binary
+*.jar      binary
+*.dex      binary
+*.apk      binary
+*.keystore binary
+*.jks      binary

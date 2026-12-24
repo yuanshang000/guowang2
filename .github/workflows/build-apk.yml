@@ -1,0 +1,310 @@
+name: Build APK & Release
+
+# 触发方式：
+#   - push 到 master / main  → 编译 APK，更新滚动 Release「latest」（资产 gwd2-latest.apk），并部署页面
+#   - push v* 标签（如 v1.0.1）→ 编译 APK，创建同名正式 Release（资产 gwd2-1.0.1.apk）
+#   - 手动 workflow_dispatch  → 可指定 versionName / versionCode，选择是否发 Release / 部署 Pages
+on:
+  push:
+    branches: [master, main]
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: '版本名（如 1.0.2）。留空：tag 触发用 tag 名，其余用 1.0.<run_number>'
+        required: false
+        default: ''
+      version_code:
+        description: 'versionCode（正整数）。留空则为 10000 + run_number'
+        required: false
+        default: ''
+      create_release:
+        description: '构建成功后创建 / 更新 GitHub Release'
+        type: boolean
+        default: true
+      deploy_pages:
+        description: '部署 GitHub Pages 介绍 / 下载页'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  JAVA_VERSION: '17'
+  PYTHON_VERSION: '3.11'
+
+jobs:
+  build:
+    name: 编译 APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    outputs:
+      version_name: ${{ steps.ver.outputs.version_name }}
+      version_code: ${{ steps.ver.outputs.version_code }}
+      release_tag: ${{ steps.ver.outputs.release_tag }}
+      rolling: ${{ steps.ver.outputs.rolling }}
+      create_release: ${{ steps.ver.outputs.create_release }}
+      asset: ${{ steps.pack.outputs.asset }}
+      sha256: ${{ steps.pack.outputs.sha256 }}
+      size_mb: ${{ steps.pack.outputs.size_mb }}
+
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 安装 JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+
+      - name: 安装 Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: 准备 Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: 安装 Android SDK 组件
+        run: |
+          set -euo pipefail
+          yes | sdkmanager --licenses > /dev/null 2>&1 || true
+          sdkmanager --install "platforms;android-34" "build-tools;34.0.0" "build-tools;36.0.0"
+          sdkmanager --list_installed | sed -n '1,40p'
+
+      - name: 计算版本号
+        id: ver
+        env:
+          INPUT_VERSION_NAME: ${{ inputs.version_name }}
+          INPUT_VERSION_CODE: ${{ inputs.version_code }}
+          INPUT_CREATE_RELEASE: ${{ inputs.create_release }}
+        run: |
+          set -euo pipefail
+
+          VN="${INPUT_VERSION_NAME:-}"
+          if [ -z "$VN" ]; then
+            if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+              VN="${GITHUB_REF_NAME#v}"
+            else
+              VN="1.0.${GITHUB_RUN_NUMBER}"
+            fi
+          fi
+
+          VC="${INPUT_VERSION_CODE:-}"
+          if [ -z "$VC" ]; then
+            VC=$((10000 + GITHUB_RUN_NUMBER))
+          fi
+          if ! [[ "$VC" =~ ^[0-9]+$ ]] || [ "$VC" -le 0 ]; then
+            echo "versionCode 必须是正整数，当前为：$VC" >&2
+            exit 1
+          fi
+
+          ROLLING=false
+          RELEASE=false
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            TAG="$GITHUB_REF_NAME"
+            RELEASE=true
+          elif [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            TAG="v$VN"
+            if [ "${INPUT_CREATE_RELEASE:-true}" = "true" ]; then RELEASE=true; fi
+          else
+            # 分支推送：更新滚动 Release（tag 固定为 latest，资产名固定，避免堆积）
+            TAG="latest"
+            ROLLING=true
+            RELEASE=true
+          fi
+
+          {
+            echo "version_name=$VN"
+            echo "version_code=$VC"
+            echo "release_tag=$TAG"
+            echo "rolling=$ROLLING"
+            echo "create_release=$RELEASE"
+          } >> "$GITHUB_OUTPUT"
+          echo "版本 $VN（versionCode=$VC），tag=$TAG，滚动=$ROLLING，创建 Release=$RELEASE"
+
+      - name: 准备签名密钥
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -n "${KS_B64:-}" ]; then
+            printf '%s' "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            {
+              echo "KEYSTORE=$RUNNER_TEMP/release.keystore"
+              echo "KEYSTORE_PASSWORD=$KS_PASS"
+              echo "KEY_ALIAS=${KEY_ALIAS:-gwd2}"
+              echo "KEY_PASSWORD=${KEY_PASS:-$KS_PASS}"
+            } >> "$GITHUB_ENV"
+            echo "使用 Secrets 中的正式签名密钥（别名 ${KEY_ALIAS:-gwd2}）"
+          else
+            echo "::warning::未配置 ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD，本次使用一次性临时签名密钥，无法覆盖安装旧版本"
+          fi
+
+      - name: 构建并签名 APK
+        env:
+          VERSION_NAME: ${{ steps.ver.outputs.version_name }}
+          VERSION_CODE: ${{ steps.ver.outputs.version_code }}
+        run: |
+          set -euo pipefail
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
+          # 固定成与本地验证一致的工具链组合：d8 用 build-tools 36.0.0
+          # （34.0.0 的 d8 处理 javac --release 8 的匿名类会 NPE），
+          # zipalign / apksigner 用 34.0.0。
+          export D8_DIR="$ANDROID_SDK_ROOT/build-tools/36.0.0"
+          export SIGN_DIR="$ANDROID_SDK_ROOT/build-tools/34.0.0"
+          export FFDEC_DIR="$RUNNER_TEMP/ffdec"
+          bash scripts/ci-build-apk.sh
+
+      - name: 整理发布产物
+        id: pack
+        env:
+          ROLLING: ${{ steps.ver.outputs.rolling }}
+        run: |
+          set -euo pipefail
+          # build-info.env 由构建脚本写出：APK_FILE / APK_SHA256 / APK_SIZE / APK_SIZE_MB / VERSION_*
+          . dist/build-info.env
+          if [ "$ROLLING" = "true" ]; then
+            ASSET="gwd2-latest.apk"
+          else
+            ASSET="gwd2-${VERSION_NAME}.apk"
+          fi
+          cp "dist/${APK_FILE}" "dist/${ASSET}"
+          rm -f "dist/${APK_FILE}"
+          ( cd dist && sha256sum "${ASSET}" > "${ASSET}.sha256" )
+          {
+            echo "asset=$ASSET"
+            echo "sha256=$APK_SHA256"
+            echo "size_mb=$APK_SIZE_MB"
+          } >> "$GITHUB_OUTPUT"
+          ls -l dist
+          echo "| 产物 | \`${ASSET}\` |" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 上传构建产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: gwd2-apk-${{ steps.ver.outputs.version_name }}
+          path: |
+            dist/*.apk
+            dist/*.sha256
+          if-no-files-found: error
+          compression-level: 0
+          # APK 约 103 MB，免费额度的 Artifact 存储只有 500 MB；
+          # Release 已长期保存成品，这里只作为 job 间传递，保留 1 天即可。
+          retention-days: 1
+
+  release:
+    name: 发布 Release
+    needs: build
+    if: needs.build.outputs.create_release == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 把滚动标签 latest 移到本次提交
+        if: needs.build.outputs.rolling == 'true'
+        run: |
+          set -euo pipefail
+          # softprops/action-gh-release 只更新 Release，不会移动已存在的 tag；
+          # 这里显式强制更新 latest 标签，保证 /releases/latest 指向最新代码。
+          git tag -f latest "$GITHUB_SHA"
+          git push -f origin refs/tags/latest
+
+      - name: 下载构建产物
+        uses: actions/download-artifact@v4
+        with:
+          name: gwd2-apk-${{ needs.build.outputs.version_name }}
+          path: release
+
+      - name: 创建 / 更新 Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.build.outputs.release_tag }}
+          target_commitish: ${{ github.sha }}
+          name: ${{ needs.build.outputs.rolling == 'true' && format('最新构建 {0}', needs.build.outputs.version_name) || format('国王的勇士2 手机版 {0}', needs.build.outputs.version_name) }}
+          fail_on_unmatched_files: true
+          overwrite_files: true
+          # 每次构建都占住「Latest」，让 /releases/latest 与下载页始终指向最新 APK
+          make_latest: true
+          files: |
+            release/*.apk
+            release/*.sha256
+          body: |
+            ## 国王的勇士2 · 手机版 ${{ needs.build.outputs.version_name }}
+
+            ${{ needs.build.outputs.rolling == 'true' && '> 这是 `master` / `main` 分支最新代码的自动构建（滚动更新，资产名固定为 `gwd2-latest.apk`）。' || '> 正式版本发布。' }}
+
+            Flash 页游《国王的勇士2》（内置 **百分百橙装2.0 修改版**）的 Android 封装版：
+            Ruffle 模拟器 + 系统 WebView，离线可玩，还原电脑版完整流程与触屏按键。
+
+            | 项目 | 值 |
+            |---|---|
+            | 文件 | `${{ needs.build.outputs.asset }}` |
+            | 大小 | ${{ needs.build.outputs.size_mb }} MB |
+            | SHA-256 | `${{ needs.build.outputs.sha256 }}` |
+            | versionCode | `${{ needs.build.outputs.version_code }}` |
+            | 平台 | Android 7.0+（建议 10+，系统 WebView 需支持 WebAssembly / WebGL） |
+            | 构建 | GitHub Actions 第 ${{ github.run_number }} 次运行（提交 `${{ github.sha }}`） |
+
+            ### 安装
+
+            1. 下载 `${{ needs.build.outputs.asset }}`；可选下载同名 `.sha256`，用 `sha256sum -c` 校验。
+            2. 手机上允许「安装未知来源应用」后安装。
+            3. 首次启动选择登录方式：**本机账号**（离线存档）或 **4399 账号**（云端存档，与电脑版互通）。
+
+            ### 说明
+
+            - 构建链：`百分百橙装2.0.swf` → 提取内嵌游戏 → FFDec 导入补丁 AS2 源码 → aapt2 / d8 / zipalign / apksigner。
+            - 若仓库未配置 `ANDROID_KEYSTORE_BASE64` 等签名 Secrets，CI 会生成一次性密钥：**与旧版签名不同，覆盖安装前需先卸载旧版本**。
+            - 启动时若遇到 Ruffle 渲染错误，应用会自动在 `auto → webgl → canvas` 之间重试，并给出可复制的诊断面板。
+            - 游戏本体、美术与字体版权归原作者及 4399 所有，本项目仅供个人学习与怀旧备份，请勿用于商业用途。
+
+  pages:
+    name: 部署宣传页
+    if: ${{ (github.event_name == 'push' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main')) || (github.event_name == 'workflow_dispatch' && inputs.deploy_pages) }}
+    runs-on: ubuntu-latest
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    permissions:
+      pages: write
+      id-token: write
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 配置 Pages
+        uses: actions/configure-pages@v5
+        # 首次运行时尝试自动启用 Pages；若令牌权限不足则忽略，
+        # 按 README 在 Settings → Pages 里手动选择 GitHub Actions 即可。
+        continue-on-error: true
+        with:
+          enablement: true
+
+      - name: 打包站点
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs
+
+      - name: 部署到 GitHub Pages
+        id: deploy
+        uses: actions/deploy-pages@v4

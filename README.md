@@ -151,6 +151,62 @@ cp build/gwd2-signed.apk "../../国王的勇士2-手机版.apk"
 
 ---
 
+## GitHub Actions 自动编译 + Release + Pages
+
+仓库已配好「推代码即出 APK」的流水线，不需要本地 Android SDK。
+
+| 文件 | 作用 |
+|---|---|
+| [`.github/workflows/build-apk.yml`](.github/workflows/build-apk.yml) | 编译 APK、发布 Release、部署 Pages |
+| [`scripts/ci-build-apk.sh`](scripts/ci-build-apk.sh) | 完整构建脚本（CI 与本地共用，已验证可复现 `game.swf` / `menu.swf` 哈希） |
+| [`re/gwd2/scripts/extract_embedded.py`](re/gwd2/scripts/extract_embedded.py) | 从 `百分百橙装2.0.swf` 的 `DefineBinaryData(3)` 导出 `mod_game.swf` |
+| `vendor/` | 构建用二进制素材：Ruffle（js + 2 个 wasm）、`simhei.ttf`/`simsun.ttf`、9 个 `assets/*.swf`、`assets_menu_orig.swf`、`ffdec.zip` |
+| `docs/` | GitHub Pages 宣传 / 下载页（单页，无构建依赖） |
+
+### 触发方式
+
+| 触发 | 结果 |
+|---|---|
+| push 到 `master` / `main` | 编译 APK → 更新滚动 Release **`latest`**（资产固定 `gwd2-latest.apk`）→ 部署 Pages |
+| push `v*` 标签（如 `v1.0.1`） | 编译 APK → 创建同名正式 Release（资产 `gwd2-1.0.1.apk`） |
+| Actions 页「Run workflow」 | 可填 `version_name` / `version_code`，选择是否发 Release、是否部署 Pages |
+
+版本号规则：tag 触发用 tag 名去掉 `v`；手动触发用输入的版本名；其余为 `1.0.<run_number>`；`versionCode` 默认 `10000 + run_number`。
+
+### 一次性配置
+
+1. **Pages**：仓库 `Settings → Pages → Build and deployment → Source` 选 **GitHub Actions**（首次推送后自动生效）。
+   页面地址：`https://<用户名>.github.io/guowang2/`
+2. **正式签名（强烈建议）**：不配置也能出包，但每次 CI 会生成一次性密钥，安装会因签名不同而需要先卸载。
+   配好后新版本可直接覆盖升级。生成并上传 4 个 Secrets：
+
+```bash
+# 用现成的 keystore（如 re/gwd2/apk/keystore/gwd2.keystore）
+base64 -w0 gwd2.keystore > keystore.b64
+# → Secret ANDROID_KEYSTORE_BASE64     内容 = keystore.b64
+# → Secret ANDROID_KEYSTORE_PASSWORD   = 你的 storepass
+# → Secret ANDROID_KEY_ALIAS           = gwd2
+# → Secret ANDROID_KEY_PASSWORD        = 你的 keypass
+```
+
+> 若没有现成 keystore，先生成一个长期使用的：
+> ```bash
+> keytool -genkeypair -keystore gwd2-release.jks -storetype JKS -alias gwd2 \
+>   -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=GWD2"
+> ```
+
+### 本地用同一条命令构建
+
+```bash
+ANDROID_SDK_ROOT=/path/to/AndroidSDK VERSION_CODE=10001 VERSION_NAME=1.0.1 \
+  bash scripts/ci-build-apk.sh
+# 输出 dist/国王的勇士2-手机版-1.0.1.apk 与 dist/build-info.env
+```
+
+可用环境变量覆盖工具链：`D8_DIR`、`SIGN_DIR`、`ANDROID_JAR`、`FFDEC_DIR`；正式签名传 `KEYSTORE` / `KEYSTORE_PASSWORD` / `KEY_ALIAS` / `KEY_PASSWORD`。
+
+---
+
 ## 关键实现点（速览）
 
 | 问题 | 根因 | 解决 |
