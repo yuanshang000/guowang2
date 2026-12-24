@@ -11,96 +11,124 @@
 <link rel="icon" href="assets/icon.png">
 <style>
   :root{
-    --bg:#0a0d15; --panel:#141b2c; --line:rgba(120,150,200,.18);
-    --gold:#ffd76a; --text:#e9eefb; --muted:#93a2bd;
+    --bg:#fbfaf7;
+    --bg-tint:#f3f6fb;
+    --surface:#ffffff;
+    --line:rgba(23,34,53,.10);
+    --line-strong:rgba(23,34,53,.16);
+    --gold:#b9770e;
+    --gold-strong:#96590a;
+    --amber1:#ffcf5c;
+    --amber2:#e8a21e;
+    --text:#16202f;
+    --muted:#5b6b82;
+    --shadow-sm:0 2px 8px rgba(24,40,72,.06);
+    --shadow:0 12px 32px rgba(24,40,72,.10);
+    --shadow-lg:0 26px 60px rgba(24,40,72,.16);
   }
   *{box-sizing:border-box}
   html{scroll-behavior:smooth}
   body{
-    margin:0;background:radial-gradient(1200px 600px at 50% -10%,#1a2440 0%,var(--bg) 55%) no-repeat,var(--bg);
-    color:var(--text);font:16px/1.7 "PingFang SC","Microsoft YaHei","Noto Sans CJK SC",system-ui,sans-serif;
+    margin:0;
+    background:
+      radial-gradient(900px 460px at 12% -6%, #fff4d8 0%, rgba(255,244,216,0) 70%),
+      radial-gradient(900px 520px at 92% 0%, #e9f1ff 0%, rgba(233,241,255,0) 68%),
+      var(--bg);
+    color:var(--text);
+    font:16px/1.7 "PingFang SC","Microsoft YaHei","Noto Sans CJK SC",system-ui,sans-serif;
     -webkit-font-smoothing:antialiased;
   }
   a{color:var(--gold);text-decoration:none}
+  a:hover{color:var(--gold-strong)}
   img{max-width:100%;display:block}
   .wrap{width:min(1080px,92vw);margin:0 auto}
 
-  header{position:sticky;top:0;z-index:50;backdrop-filter:blur(10px);
-    background:rgba(10,13,21,.82);border-bottom:1px solid var(--line)}
+  header{position:sticky;top:0;z-index:50;backdrop-filter:blur(12px);
+    background:rgba(255,255,255,.82);border-bottom:1px solid var(--line)}
   .nav{display:flex;align-items:center;gap:18px;height:58px}
-  .brand{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:.5px}
-  .brand img{width:28px;height:28px;border-radius:8px}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:.5px;color:var(--text)}
+  .brand:hover{color:var(--text)}
+  .brand img{width:28px;height:28px;border-radius:8px;box-shadow:var(--shadow-sm)}
   .nav nav{margin-left:auto;display:flex;gap:20px;font-size:14px}
   .nav nav a{color:var(--muted)}
   .nav nav a:hover{color:var(--gold)}
   @media(max-width:640px){.nav nav{display:none}}
 
-  .hero{padding:56px 0 40px}
-  .hero-grid{display:grid;grid-template-columns:1.05fr .95fr;gap:44px;align-items:center}
-  @media(max-width:860px){.hero-grid{grid-template-columns:1fr;gap:28px}}
+  .hero{padding:60px 0 46px;position:relative;overflow:hidden}
+  .hero-grid{display:grid;grid-template-columns:1.05fr .95fr;gap:48px;align-items:center}
+  @media(max-width:860px){.hero-grid{grid-template-columns:1fr;gap:30px}}
   .badge{display:inline-flex;align-items:center;gap:8px;padding:5px 12px;border-radius:999px;
-    border:1px solid rgba(255,215,106,.4);background:rgba(255,215,106,.08);
-    color:var(--gold);font-size:13px;font-weight:600}
+    border:1px solid rgba(232,162,30,.45);background:#fff8e6;
+    color:var(--gold-strong);font-size:13px;font-weight:600}
   h1{font-size:clamp(30px,5vw,46px);line-height:1.22;margin:18px 0 14px;letter-spacing:1px}
-  h1 .hl{background:linear-gradient(180deg,#ffe89a,#e8a21e);-webkit-background-clip:text;
+  h1 .hl{background:linear-gradient(180deg,#f0a91f,#b9770e);-webkit-background-clip:text;
     background-clip:text;color:transparent}
   .lead{color:var(--muted);font-size:17px;margin:0 0 26px;max-width:34em}
   .cta{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
   .btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;height:50px;padding:0 26px;
     border-radius:12px;font-size:17px;font-weight:700;border:0;cursor:pointer;transition:.18s}
-  .btn-main{background:linear-gradient(180deg,#ffd76a,#e8a21e);color:#2a1a00;
-    box-shadow:0 10px 26px rgba(232,162,30,.28)}
-  .btn-main:hover{transform:translateY(-1px);filter:brightness(1.05)}
-  .btn-ghost{background:transparent;color:var(--text);border:1px solid var(--line);font-weight:600;font-size:15px;height:46px;padding:0 20px}
-  .btn-ghost:hover{border-color:rgba(255,215,106,.5);color:var(--gold)}
+  .btn-main{background:linear-gradient(180deg,var(--amber1),var(--amber2));color:#3a2500;
+    box-shadow:0 10px 24px rgba(232,162,30,.35)}
+  .btn-main:hover{transform:translateY(-1px);filter:brightness(1.04);color:#3a2500}
+  .btn-ghost{background:var(--surface);color:var(--text);border:1px solid var(--line-strong);
+    font-weight:600;font-size:15px;height:46px;padding:0 20px;box-shadow:var(--shadow-sm)}
+  .btn-ghost:hover{border-color:rgba(232,162,30,.6);color:var(--gold-strong)}
   .meta{margin-top:16px;font-size:13px;color:var(--muted)}
-  .meta code{color:#cfe0ff;background:rgba(120,150,200,.12);padding:2px 6px;border-radius:6px;font-size:12px}
+  .meta code{color:#2c4a75;background:rgba(70,110,170,.10);padding:2px 6px;border-radius:6px;font-size:12px}
   .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
-  .chip{font-size:12.5px;color:#c7d4ea;border:1px solid var(--line);border-radius:999px;padding:4px 11px;
-    background:rgba(120,150,200,.06)}
-  .shot-frame{position:relative;border-radius:16px;overflow:hidden;border:1px solid rgba(255,215,106,.22);
-    box-shadow:0 30px 70px rgba(0,0,0,.55)}
-  .shot-frame img{width:100%}
+  .chip{font-size:12.5px;color:#42536b;border:1px solid var(--line);border-radius:999px;padding:4px 11px;
+    background:var(--surface);box-shadow:var(--shadow-sm)}
+  .shot-frame{position:relative;border-radius:18px;overflow:hidden;padding:8px;
+    background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow-lg)}
+  .shot-frame img{width:100%;border-radius:12px}
 
-  section{padding:56px 0;border-top:1px solid var(--line)}
-  .sec-head{text-align:center;margin-bottom:34px}
+  section{padding:60px 0;border-top:1px solid var(--line)}
+  .tint{background:var(--bg-tint)}
+  .sec-head{text-align:center;margin-bottom:36px}
   .sec-head h2{font-size:clamp(22px,3.4vw,30px);margin:0 0 10px;letter-spacing:.5px}
   .sec-head p{color:var(--muted);margin:0;font-size:15px}
 
   .grid{display:grid;gap:16px}
   .g3{grid-template-columns:repeat(3,1fr)}
   @media(max-width:860px){.g3{grid-template-columns:1fr}}
-  .card{background:linear-gradient(180deg,rgba(255,255,255,.03),rgba(255,255,255,0));
-    border:1px solid var(--line);border-radius:14px;padding:20px 20px 18px}
-  .card h3{margin:0 0 8px;font-size:16.5px;display:flex;align-items:center;gap:9px}
-  .card h3 .ico{width:28px;height:28px;flex:0 0 28px;display:grid;place-items:center;border-radius:9px;
-    background:rgba(255,215,106,.12);border:1px solid rgba(255,215,106,.28);font-size:15px}
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:14px;
+    padding:20px 20px 18px;box-shadow:var(--shadow-sm);transition:.2s}
+  .card:hover{transform:translateY(-3px);box-shadow:var(--shadow);border-color:var(--line-strong)}
+  .card h3{margin:0 0 8px;font-size:16.5px;display:flex;align-items:center;gap:9px;color:var(--text)}
+  .card h3 .ico{width:30px;height:30px;flex:0 0 30px;display:grid;place-items:center;border-radius:9px;
+    background:#fff5dd;border:1px solid rgba(232,162,30,.32);font-size:15px}
   .card p{margin:0;color:var(--muted);font-size:14.2px}
 
-  .gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px}
-  figure{margin:0;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:var(--panel)}
+  .gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:18px}
+  figure{margin:0;border-radius:14px;overflow:hidden;border:1px solid var(--line);
+    background:var(--surface);box-shadow:var(--shadow-sm);transition:.2s}
+  figure:hover{transform:translateY(-3px);box-shadow:var(--shadow)}
+  .shot-wrap{overflow:hidden}
   figure img{width:100%;aspect-ratio:20/9;object-fit:cover;transition:.35s}
-  figure:hover img{transform:scale(1.03)}
+  figure:hover img{transform:scale(1.04)}
   figcaption{padding:10px 13px;font-size:13.5px;color:var(--muted);border-top:1px solid var(--line)}
   figcaption b{color:var(--text);font-weight:600}
 
   .steps{counter-reset:s;display:grid;gap:14px;max-width:760px;margin:0 auto}
-  .step{display:flex;gap:16px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px 20px}
+  .step{display:flex;gap:16px;background:var(--surface);border:1px solid var(--line);
+    border-radius:14px;padding:18px 20px;box-shadow:var(--shadow-sm)}
   .step::before{counter-increment:s;content:counter(s);flex:0 0 34px;height:34px;border-radius:50%;
-    display:grid;place-items:center;font-weight:800;color:#2a1a00;
-    background:linear-gradient(180deg,#ffd76a,#e8a21e)}
+    display:grid;place-items:center;font-weight:800;color:#3a2500;
+    background:linear-gradient(180deg,var(--amber1),var(--amber2));box-shadow:0 4px 10px rgba(232,162,30,.3)}
   .step h4{margin:3px 0 4px;font-size:15.5px}
   .step p{margin:0;color:var(--muted);font-size:14px}
+  .step code{color:#2c4a75;background:rgba(70,110,170,.10);padding:1px 5px;border-radius:5px;font-size:12.5px}
 
   .notes{display:grid;grid-template-columns:1fr 1fr;gap:16px}
   @media(max-width:860px){.notes{grid-template-columns:1fr}}
   .notes ul{margin:0;padding-left:20px;color:var(--muted);font-size:14.2px}
   .notes li{margin:8px 0}
   .notes li b{color:var(--text);font-weight:600}
+  .warn{color:#b45309}
 
-  footer{border-top:1px solid var(--line);padding:34px 0 44px;text-align:center;color:var(--muted);font-size:13px}
+  footer{border-top:1px solid var(--line);padding:36px 0 46px;text-align:center;color:var(--muted);font-size:13px;
+    background:var(--bg-tint)}
   footer p{margin:6px 0}
-  .warn{color:#ffb86b}
 </style>
 </head>
 <body>
@@ -155,7 +183,7 @@
     </div>
   </section>
 
-  <section id="features">
+  <section id="features" class="tint">
     <div class="wrap">
       <div class="sec-head">
         <h2>不只是套个壳</h2>
@@ -203,19 +231,19 @@
         <p>取自真机 / 桌面 Chromium 实测（横屏 1200×540）</p>
       </div>
       <div class="gallery">
-        <figure><img src="assets/slot.jpg" alt="存档槽"><figcaption><b>存档槽</b> · 姓名 / 职业 / 等级完整显示</figcaption></figure>
-        <figure><img src="assets/touch.jpg" alt="触屏选档"><figcaption><b>触屏选档</b> · 点击高亮 + 确认框</figcaption></figure>
-        <figure><img src="assets/quest.jpg" alt="任务详情"><figcaption><b>任务详情</b> · 中文完整（TextArea 字体修复）</figcaption></figure>
-        <figure><img src="assets/teleport.jpg" alt="传送说明"><figcaption><b>传送说明</b> · 不再只剩 NPC / x1</figcaption></figure>
-        <figure><img src="assets/bag.jpg" alt="背包物品属性"><figcaption><b>背包物品属性</b> · 点击弹出属性面板</figcaption></figure>
-        <figure><img src="assets/equip.jpg" alt="已装备物品属性"><figcaption><b>已装备物品</b> · 人物面板同样可点</figcaption></figure>
-        <figure><img src="assets/compat.jpg" alt="启动兼容"><figcaption><b>启动兼容</b> · 渲染器自动降级</figcaption></figure>
-        <figure><img src="assets/hero.jpg" alt="登录界面"><figcaption><b>登录界面</b> · 本机账号 / 4399 云存档</figcaption></figure>
+        <figure><div class="shot-wrap"><img src="assets/slot.jpg" alt="存档槽"></div><figcaption><b>存档槽</b> · 姓名 / 职业 / 等级完整显示</figcaption></figure>
+        <figure><div class="shot-wrap"><img src="assets/touch.jpg" alt="触屏选档"></div><figcaption><b>触屏选档</b> · 点击高亮 + 确认框</figcaption></figure>
+        <figure><div class="shot-wrap"><img src="assets/quest.jpg" alt="任务详情"></div><figcaption><b>任务详情</b> · 中文完整（TextArea 字体修复）</figcaption></figure>
+        <figure><div class="shot-wrap"><img src="assets/teleport.jpg" alt="传送说明"></div><figcaption><b>传送说明</b> · 不再只剩 NPC / x1</figcaption></figure>
+        <figure><div class="shot-wrap"><img src="assets/bag.jpg" alt="背包物品属性"></div><figcaption><b>背包物品属性</b> · 点击弹出属性面板</figcaption></figure>
+        <figure><div class="shot-wrap"><img src="assets/equip.jpg" alt="已装备物品属性"></div><figcaption><b>已装备物品</b> · 人物面板同样可点</figcaption></figure>
+        <figure><div class="shot-wrap"><img src="assets/compat.jpg" alt="启动兼容"></div><figcaption><b>启动兼容</b> · 渲染器自动降级</figcaption></figure>
+        <figure><div class="shot-wrap"><img src="assets/hero.jpg" alt="登录界面"></div><figcaption><b>登录界面</b> · 本机账号 / 4399 云存档</figcaption></figure>
       </div>
     </div>
   </section>
 
-  <section id="install">
+  <section id="install" class="tint">
     <div class="wrap">
       <div class="sec-head">
         <h2>安装与开始游戏</h2>
